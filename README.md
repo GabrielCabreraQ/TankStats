@@ -16,7 +16,7 @@ TankStats tracks live tank survivability and threat stats in a clean, movable, r
   - **Frame Borders**: Built-in vector borders (*None*, *Thin Line*, *Corner Brackets*, *Ornate Corners*), Blizzard borders (*Tooltip*, *Dialog*, *Dialog Gold*, *Wood*), plus automatic `LibSharedMedia-3.0` border imports and a **Border Size** slider.
   - **Smart Cap Warnings**: Highlights `CRITR` / `DEF` amber or red if you drop below the raid-boss crit-immunity cap, and optional **Color-code All Caps** to turn `HIT`, `EXP`, `ARM`, and `AVO` green once capped.
 - **Interactive Grid Resize**: When unlocked, drag the bottom-right corner handle to dynamically reflow stats into any grid (`1x6`, `2x3`, `3x2`, `3x3`, `6x1`, etc.).
-- **Custom Stat Order (`Order` Tab)**: Reorder any stat with `Top` / `Up` / `Dn` / `End` buttons and toggle visibility live.
+- **Custom Stat Order (`Order` Tab)**: Drag and drop rows up or down to reorder stats live and toggle visibility.
 - **Advanced Customization (`Advanced` Tab)**:
   - Edit formula parameters (armor constants, armor DR cap, defense %/point, base miss/crit, level penalty, and cap thresholds).
   - Add **Custom SpellID Rules** (positive values for buffs, negative values for boss debuffs) to modify `DR`, `AVO`, `CRITR`, `ARMOR`, `HIT`, or `EXP` while that aura is active.

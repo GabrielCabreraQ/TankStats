@@ -9,6 +9,8 @@ local tabOrdBtn
 local tabAdvBtn
 local controls = {}
 local orderRows = {}
+local draggingRowIdx = nil
+local dragGhost = nil
 local formulaBoxes = {}
 local spellRows = {}
 local spellPage = 1
@@ -330,12 +332,23 @@ local function RefreshOrderList()
             row.cb:SetChecked(ns.db and ns.db.enabled and ns.db.enabled[key] and true or false)
             row.icon:SetTexture(meta.icon)
             row.text:SetText(string.format("|cffe8c060%s|r - %s", meta.label, meta.name))
-            row.topBtn:SetEnabled(i > 1)
-            row.upBtn:SetEnabled(i > 1)
-            row.dnBtn:SetEnabled(i < n)
-            row.endBtn:SetEnabled(i < n)
+            row:SetAlpha((draggingRowIdx == i) and 0.28 or 1.0)
         end
     end
+end
+
+local function StopRowDrag()
+    if not draggingRowIdx then return end
+    draggingRowIdx = nil
+    if orderPage then
+        orderPage:SetScript("OnUpdate", nil)
+    end
+    if dragGhost then
+        dragGhost:Hide()
+    end
+    RefreshOrderList()
+    ns.ApplyDisplaySettings()
+    if ns.RequestUpdate then ns.RequestUpdate(true) end
 end
 
 local function SelectTab(which)
@@ -576,8 +589,10 @@ local function BuildOptionsFrame()
         function(v) return string.format("%d%%", v) end)
 
     ----------------------------------------------------------------------------
-    -- ORDER TAB (Custom Display Stat Order)
+    -- ORDER TAB (Drag-and-Drop Display Stat Order)
     ----------------------------------------------------------------------------
+    orderPage:SetScript("OnHide", StopRowDrag)
+
     local secOrder = orderPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     secOrder:SetPoint("TOPLEFT", orderPage, "TOPLEFT", 16, -4)
     secOrder:SetText("|cffe8c060Display Stat Order|r")
@@ -587,6 +602,7 @@ local function BuildOptionsFrame()
     resetOrderBtn:SetSize(104, 20)
     resetOrderBtn:SetText("Reset Order")
     resetOrderBtn:SetScript("OnClick", function()
+        StopRowDrag()
         ns.ResetStatOrder()
         ns.ApplyDisplaySettings()
         if ns.RequestUpdate then ns.RequestUpdate(true) end
@@ -595,18 +611,47 @@ local function BuildOptionsFrame()
 
     local orderHint = orderPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     orderHint:SetPoint("TOPLEFT", orderPage, "TOPLEFT", 16, -22)
-    orderHint:SetText("Reorder how stats appear in your bar or grid. Toggle checkboxes to show/hide.")
+    orderHint:SetText("Drag any row up or down to reorder stats. Toggle checkboxes to show/hide.")
 
+    -- Floating ghost row shown while dragging
+    dragGhost = CreateFrame("Frame", nil, UIParent, template)
+    dragGhost:SetSize(438, 32)
+    dragGhost:SetFrameStrata("TOOLTIP")
+    dragGhost:Hide()
+    if dragGhost.SetBackdrop then
+        dragGhost:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+            insets = { left = 1, right = 1, top = 1, bottom = 1 },
+        })
+        dragGhost:SetBackdropColor(0.10, 0.13, 0.18, 0.94)
+        dragGhost:SetBackdropBorderColor(0.91, 0.75, 0.38, 0.90)
+    end
+    dragGhost.icon = dragGhost:CreateTexture(nil, "OVERLAY")
+    dragGhost.icon:SetSize(16, 16)
+    dragGhost.icon:SetPoint("LEFT", dragGhost, "LEFT", 36, 0)
+    dragGhost.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    dragGhost.text = dragGhost:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dragGhost.text:SetPoint("LEFT", dragGhost.icon, "RIGHT", 6, 0)
+
+    local ROW_PITCH = 38
     for i = 1, #ns.STAT_ORDER do
         local row = CreateFrame("Frame", nil, orderPage)
-        row:SetPoint("TOPLEFT", orderPage, "TOPLEFT", 16, -42 - (i - 1) * 38)
+        row:SetPoint("TOPLEFT", orderPage, "TOPLEFT", 16, -42 - (i - 1) * ROW_PITCH)
         row:SetSize(438, 32)
+        row:EnableMouse(true)
 
         if i % 2 == 1 then
             local bg = row:CreateTexture(nil, "BACKGROUND")
             bg:SetAllPoints()
             bg:SetColorTexture(1, 1, 1, 0.04)
         end
+
+        row.hoverBg = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+        row.hoverBg:SetAllPoints()
+        row.hoverBg:SetColorTexture(0.91, 0.75, 0.38, 0.12)
+        row.hoverBg:Hide()
 
         row.numFS = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         row.numFS:SetPoint("LEFT", row, "LEFT", 6, 0)
@@ -634,36 +679,72 @@ local function BuildOptionsFrame()
         row.text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
         row.text:SetJustifyH("LEFT")
 
-        local function DoMove(targetIdx)
-            ns.MoveStatOrder(row.posIdx, targetIdx)
-            ns.ApplyDisplaySettings()
-            if ns.RequestUpdate then ns.RequestUpdate(true) end
-            RefreshOrderList()
+        -- Subtle 3-bar drag grip indicator on the right
+        for barIdx = -1, 1 do
+            local grip = row:CreateTexture(nil, "OVERLAY")
+            grip:SetSize(14, 1)
+            grip:SetPoint("RIGHT", row, "RIGHT", -12, barIdx * 4)
+            grip:SetColorTexture(0.75, 0.75, 0.75, 0.45)
         end
 
-        row.endBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        row.endBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-        row.endBtn:SetSize(34, 20)
-        row.endBtn:SetText("End")
-        row.endBtn:SetScript("OnClick", function() DoMove(#ns.GetStatOrder()) end)
+        row:SetScript("OnEnter", function(self)
+            if not draggingRowIdx then
+                self.hoverBg:Show()
+            end
+        end)
+        row:SetScript("OnLeave", function(self)
+            self.hoverBg:Hide()
+        end)
 
-        row.dnBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        row.dnBtn:SetPoint("RIGHT", row.endBtn, "LEFT", -3, 0)
-        row.dnBtn:SetSize(30, 20)
-        row.dnBtn:SetText("Dn")
-        row.dnBtn:SetScript("OnClick", function() DoMove(row.posIdx + 1) end)
+        row:SetScript("OnMouseDown", function(self, button)
+            if button ~= "LeftButton" or not self.posIdx then return end
+            self.hoverBg:Hide()
+            draggingRowIdx = self.posIdx
 
-        row.upBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        row.upBtn:SetPoint("RIGHT", row.dnBtn, "LEFT", -3, 0)
-        row.upBtn:SetSize(30, 20)
-        row.upBtn:SetText("Up")
-        row.upBtn:SetScript("OnClick", function() DoMove(row.posIdx - 1) end)
+            local meta = ns.STAT_META[self.statKey]
+            if meta then
+                dragGhost.icon:SetTexture(meta.icon)
+                dragGhost.text:SetText(string.format("|cffe8c060%s|r - %s", meta.label, meta.name))
+            end
+            dragGhost:Show()
+            RefreshOrderList()
 
-        row.topBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        row.topBtn:SetPoint("RIGHT", row.upBtn, "LEFT", -3, 0)
-        row.topBtn:SetSize(34, 20)
-        row.topBtn:SetText("Top")
-        row.topBtn:SetScript("OnClick", function() DoMove(1) end)
+            local totalRows = #ns.STAT_ORDER
+            orderPage:SetScript("OnUpdate", function()
+                if not IsMouseButtonDown("LeftButton") then
+                    StopRowDrag()
+                    return
+                end
+                local scale = orderPage:GetEffectiveScale()
+                local _, cy = GetCursorPosition()
+                cy = cy / scale
+
+                local firstRow = orderRows[1]
+                local lastRow = orderRows[totalRows]
+                local topY = firstRow and firstRow:GetTop() or cy
+                local botY = lastRow and lastRow:GetBottom() or cy
+                local leftX = firstRow and firstRow:GetLeft() or 0
+
+                local clampedY = math.max(botY + 16, math.min(topY - 16, cy))
+                dragGhost:ClearAllPoints()
+                dragGhost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", leftX, clampedY)
+
+                local targetIdx = math.floor((topY - cy) / ROW_PITCH) + 1
+                targetIdx = math.max(1, math.min(totalRows, targetIdx))
+                if targetIdx ~= draggingRowIdx then
+                    ns.MoveStatOrder(draggingRowIdx, targetIdx)
+                    draggingRowIdx = targetIdx
+                    RefreshOrderList()
+                    ns.ApplyDisplaySettings()
+                end
+            end)
+        end)
+
+        row:SetScript("OnMouseUp", function(_, button)
+            if button == "LeftButton" and draggingRowIdx then
+                StopRowDrag()
+            end
+        end)
 
         orderRows[i] = row
     end
