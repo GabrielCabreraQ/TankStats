@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: |cffe8c060Tank|rStats
+## Notes: Tracks WoW Forever tank stats (Hit, Armor, Avoidance, Expertise, Crit Reduction, EHP).
+## Author: TankStats
+## Version: 1.3.0
+## IconTexture: Interface\AddOns\TankStats\Media\Icon
+## SavedVariables: TankStatsDB
+
+Config.lua
+Stats.lua
+Display.lua
+Options.lua
+Minimap.lua
+Core.lua
